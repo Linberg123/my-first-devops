@@ -231,3 +231,25 @@ sudo apt install lvm2 -y
 ```
 ssh-keygen -R 
 ```
+### Коммит и пуш всех изменений
+
+```
+cd ~/my-first-devops
+```
+### Добавить все файлы
+```
+git add .
+```
+### Проверить, что добавилось
+```
+git status
+```
+
+### Создать коммит
+```
+git commit -m "Добавлены все три задания: systemd, iptables, LVM"
+```
+### Отправить на GitHub
+```
+git push origin main
+```
