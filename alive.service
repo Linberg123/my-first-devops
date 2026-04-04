@@ -1,0 +1,17 @@
+[Unit]
+Description=Neo Stack
+After=network.target
+
+[Service]
+User=nobody
+Group=nogroup
+ExecStart=/usr/bin/python3 /usr/local/bin/alive.py
+Restart=on-failure
+MemoryMax=50M
+CPUQuota=20%
+StandardOutput=journald
+StandarErroe=journald
+SyslogIdentifier=alive
+
+[Install]
+WantedBy=multi-user.target
