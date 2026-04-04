@@ -109,5 +109,125 @@ Apr 01 15:38:34 kali systemd[1]: Started alive.service - Neo Stack.
      Loaded: loaded (/etc/systemd/system/alive.service; disabled; preset: disabled)
      Active: inactive (dead)
 ```
+### Переход и создание Ubuntu 24.04 (LVM) 
+### Установка LVM-утилит
+```
+den@den:~$ sudo apt update
+[sudo] пароль для den:
+Сущ:1 http://ru.archive.ubuntu.com/ubuntu noble InRelease
+Сущ:2 http://security.ubuntu.com/ubuntu noble-security InRelease
+Сущ:3 http://ru.archive.ubuntu.com/ubuntu noble-updates InRelease
+Сущ:4 http://ru.archive.ubuntu.com/ubuntu noble-backports InRelease
+Чтение списков пакетов… Готово
+Построение дерева зависимостей… Готово
+Чтение информации о состоянии… Готово
+Может быть обновлено 64 пакета. Запустите «apt list --upgradable» для их показа.
+den@den:~$ sudo apt install lvm2 -y
+Чтение списков пакетов… Готово
+Построение дерева зависимостей… Готово
+Чтение информации о состоянии… Готово
+Уже установлен пакет lvm2 самой новой версии (2.03.16-3ubuntu3.2).
+Обновлено 0 пакетов, установлено 0 новых пакетов, для удаления отмечено 0 пакетов, и 64 пакетов не обновлено.
+```
 
+### Просмотр в системе дисков в данный момент
+```
+den@den:~$ lsblk
+NAME                      MAJ:MIN RM   SIZE RO TYPE MOUNTPOINTS
+fd0                         2:0    1     4K  0 disk
+loop0                       7:0    0     4K  1 loop /snap/bare/5
+loop1                       7:1    0 531,4M  1 loop /snap/gnome-42-2204/247
+loop2                       7:2    0    74M  1 loop /snap/core22/2292
+loop3                       7:3    0  18,5M  1 loop /snap/firmware-updater/210
+loop4                       7:4    0  91,7M  1 loop /snap/gtk-common-themes/1535
+loop5                       7:5    0  48,1M  1 loop /snap/snapd/25935
+loop6                       7:6    0  10,8M  1 loop /snap/snap-store/1270
+loop7                       7:7    0 251,7M  1 loop /snap/firefox/7766
+loop8                       7:8    0   576K  1 loop /snap/snapd-desktop-integration/343
+sda                         8:0    0    20G  0 disk
+├─sda1                      8:1    0   953M  0 part /boot/efi
+├─sda2                      8:2    0   1,8G  0 part /boot
+└─sda3                      8:3    0  17,3G  0 part
+  └─ubuntu--vg-ubuntu--lv 252:0    0  17,3G  0 lvm  /
+sr0                        11:0    1  97,8M  0 rom  /media/den/CDROM
+sr1                        11:1    1   6,2G  0 rom  /media/den/Ubuntu 24.04.4 LTS amd64
+```
+### Имеется ли свободное место
+```
+den@den:~$ sudo parted /dev/sda print free
+[sudo] пароль для den:
+Модель: VMware, VMware Virtual S (scsi)
+Диск /dev/sda: 32,2GB
+Размер сектора (логич./физич.): 512B/512B
+Таблица разделов: gpt
+Флаги диска:
 
+Номер  Начало  Конец   Размер  Файловая система  Имя  Флаги
+       17,4kB  1049kB  1031kB  Свободное место
+ 1     1049kB  1000MB  999MB   fat32                  загрузочный, esp
+ 2     1000MB  2879MB  1879MB  ext4
+ 3     2879MB  21,5GB  18,6GB
+       21,5GB  32,2GB  10,7GB  Свободное место
+```
+
+### Воспользуемся утилитой parted чтобы расширить системный том
+
+```
+den@den:~$ sudo parted /dev/sda
+```
+### Сообщаем ядру об изменениях 
+```
+den@den:~$ sudo partprobe /dev/sda
+```
+### Расширение физического ядра
+```
+den@den:~$ sudo pvresize /dev/sda3
+```
+### Расширение тома (LV) забрал все свободное места из тома (VG)
+```
+sudo lvextend -l +100%FREE /dev/mapper/ubuntu--vg-ubuntu--lv
+```
+### Расширение файловую систему на логическом томе 
+```
+sudo resize2fs /dev/mapper/ubuntu--vg-ubuntu--lv
+```
+### Проверка расширение тома
+```
+den@den:~$ lsblk
+NAME                      MAJ:MIN RM   SIZE RO TYPE MOUNTPOINTS
+fd0                         2:0    1     4K  0 disk
+loop0                       7:0    0     4K  1 loop /snap/bare/5
+loop1                       7:1    0    74M  1 loop /snap/core22/2292
+loop2                       7:2    0 251,7M  1 loop /snap/firefox/7766
+loop3                       7:3    0 531,4M  1 loop /snap/gnome-42-2204/247
+loop4                       7:4    0  18,5M  1 loop /snap/firmware-updater/210
+loop5                       7:5    0  91,7M  1 loop /snap/gtk-common-themes/1535
+loop6                       7:6    0  10,8M  1 loop /snap/snap-store/1270
+loop7                       7:7    0  48,1M  1 loop /snap/snapd/25935
+loop8                       7:8    0   576K  1 loop /snap/snapd-desktop-integration/343
+sda                         8:0    0    30G  0 disk
+├─sda1                      8:1    0   953M  0 part /boot/efi
+├─sda2                      8:2    0   1,8G  0 part /boot
+└─sda3                      8:3    0  27,3G  0 part
+  └─ubuntu--vg-ubuntu--lv 252:0    0  27,3G  0 lvm  /
+sr0                        11:0    1  97,8M  0 rom  /media/den/CDROM
+sr1                        11:1    1   6,2G  0 rom  /media/den/Ubuntu 24.04.4 LTS amd64
+```
+### Возникшие проблемы:
+- Проблема 1: ошибка "SMBus Host Controller not enabled"
+При загрузке Ubuntu в VMware появлялось сообщение об ошибке SMBus. Решение: в настройках VMware увеличил видеопамять с 4 МБ до 8 МБ. Ошибка исчезла.
+- Проблема 2: описание: при попытке выполнить sudo pvs или sudo lvextend система выдавала "команда не найдена".
+### Решение: установлены пакеты LVM:
+```
+sudo apt update
+sudo apt install lvm2 -y
+```
+- Проблема 3: Insufficient free space при расширении LV
+Описание: при попытке расширить LV командой sudo lvextend -L +10G возникла ошибка, что нет свободного места.
+Решение: проблема была в том, что раздел /dev/sda3 не был расширен в parted. После выполнения resizepart 3 100% и pvresize свободное место появилось.
+
+- Проблема 4: при подключении из Windows появилось предупреждение WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED
+Решение: Удалён старый ключ из known_hosts:
+```
+ssh-keygen -R 
+```
