@@ -403,4 +403,16 @@ iptables -A INPUT -p tcp --dport 8080 -j ACCEPT
 echo "Правила применены"
 iptables -L -n -v --line-numbers
 ```
+### Подключение 192.168.1.100
+```
+C:\Windows\system32>ipconfig
 
+Настройка протокола IP для Windows
+
+
+Адаптер Ethernet Ethernet:
+
+   DNS-суффикс подключения . . . . . :
+   Локальный IPv6-адрес канала . . . : fe80::55d2:cea1:1752:2462%13
+   IPv4-адрес. . . . . . . . . . . . : 192.168.1.100
+```
