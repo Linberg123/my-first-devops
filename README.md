@@ -253,3 +253,154 @@ git commit -m "Добавлены все три задания: systemd, iptable
 ```
 git push origin main
 ```
+## Настройка файрвола с помощью иптаблес
+### Разрешаем уже установленные соединения 
+```
+den@den:~$ sudo iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
+```
+### Добавление второго правила, которое разрешает подключение по ssh  с определенного ип-адреса
+```
+den@den:~$ iptables -A INPUT -p tcp --dport 22 -s 127.0.0.1 -j ACCEPT
+```
+### Запрещаем все входящие подключения 
+```
+den@den:~$ iptables -P INPUT DROP
+```
+### Разрешаем все исходящие подключения 
+```
+den@den:~$ sudo iptables -P OUTPUT ACCEPT
+```
+### Перенаправление порта на 8080 > 80
+```
+den@den:~$ sudo iptables -t nat -A PREROUTING -p tcp --dport 8080 -j REDIRECT --to-port 80
+```
+### Создаю отдельную директорию для правил
+```
+den@den:/etc$ mkdir firewall
+```
+### Создание скрипта firewall_rules.sh
+```
+den@den:/etc/firewall$ sudo nano firewall_rules.sh
+```
+```
+#!/bin/bash
+# сброс всех правил и применения политик по умолчанию
+iptables -F
+iptables -t nat -F
+iptables -X
+iptables -P INPUT DROP
+iptables -P FORWARD DROP
+iptables -P OUTPUT ACCEPT
+
+### также есть решение, что можно прописать эти же команды один раз и забыть про них, чтобы каждый раз не было установки при запуске линукс
+
+# разрешаем установленные соединения
+iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
+
+# разрешаем ssh только с 127.0.0.1 (test)
+iptables -A INPUT -p tcp --dport 22 -s 127.0.0.1 -j ACCEPT
+
+# перенаправление порта 8080 > 80
+iptables -t nat -A PREROUTING -p tcp --dport 8080 -j REDIRECT --to-port 80
+
+echo "правила иптаблес успешно применены"
+```
+### Проверяем скрипт на исполняемость
+```
+den@den:/etc/firewall$ sudo chmod +x firewall_rules.sh
+den@den:/etc/firewall$ sudo ./firewall_rules.sh
+правила иптаблес успешно применены
+den@den:/etc/firewall$ la
+firewall_rules.sh
+```
+### И чтобы сохранить правила, можно доустановить iptables netpersistance
+### Создание скрипта firewall_save.sh
+```
+#!/bin/bash
+# firewall_save.sh - Сохраняет текущие правила iptables
+
+# для систем с iptables-persistent
+
+sudo iptables-save > /etc/iptables/rules.v4
+echo "Правила сохранены в /etc/iptables/rules.v4"
+```
+
+# Альтернативный способ: в файл в текущей директории
+```
+iptables-save > ~/firewall_backup_rules.txt
+echo "Резервная копия сохранена в ~/firewall_backup_rules.txt"
+```
+### Проверка правил скрипта firewall_rules.sh
+```
+den@den:/etc/firewall$ sudo /etc/firewall/firewall_rules.sh
+правила иптаблес успешно применены
+den@den:/etc/firewall$ sudo iptables -L -v
+Chain INPUT (policy ACCEPT 7 packets, 544 bytes)
+ pkts bytes target     prot opt in     out     source               destination
+  262 22516 ACCEPT     all  --  any    any     anywhere             anywhere             state RELATED,ESTABLISHED
+    0     0 ACCEPT     tcp  --  any    any     localhost            anywhere             tcp dpt:ssh
+
+Chain FORWARD (policy ACCEPT 0 packets, 0 bytes)
+ pkts bytes target     prot opt in     out     source               destination
+
+Chain OUTPUT (policy ACCEPT 254 packets, 22536 bytes)
+ pkts bytes target     prot opt in     out     source               destination
+```
+```
+den@den:/etc/firewall$ sudo iptables -t nat -L -v
+Chain PREROUTING (policy ACCEPT 0 packets, 0 bytes)
+ pkts bytes target     prot opt in     out     source               destination
+    0     0 REDIRECT   tcp  --  any    any     anywhere             anywhere             tcp dpt:http-alt redir ports 80
+
+Chain INPUT (policy ACCEPT 0 packets, 0 bytes)
+ pkts bytes target     prot opt in     out     source               destination
+
+Chain OUTPUT (policy ACCEPT 0 packets, 0 bytes)
+ pkts bytes target     prot opt in     out     source               destination
+
+Chain POSTROUTING (policy ACCEPT 0 packets, 0 bytes)
+ pkts bytes target     prot opt in     out     source               destination
+```
+## dpt:http-alt - это порт 80
+### Проверка запрета входящих (кроме установленных нами)
+```
+C:\Windows\system32>ssh den@192.168.134.158
+ssh: connect to host 192.168.134.158 port 22: Connection timed out
+```
+### Решил сделать через планировщик задач (cron), чтобы оптимизировать свою задачу под дальнейшие действия.
+```
+sudo crontab -e
+```
+### В самой утилите  пишем задачу для выполнения самой  утилиты
+```
+@reboot sudo /home/den/fr.sh
+```
+```
+#!/bin/bash
+
+iptables -F
+iptables -t nat -F
+iptables -X
+iptables -Z
+
+iptables -P INPUT DROP
+iptables -P FORWARD DROP
+iptables -P OUTPUT ACCEPT
+iptables -A INPUT -i lo -j ACCEPT
+
+iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A INPUT -s 192.168.1.100 -p tcp --dport 22 -m conntrack --ctstate NEW -j ACCEPT
+iptables -A INPUT -p icmp --icmp-type echo-request -j ACCEPT
+echo 1 > /proc/sys/net/ipv4/ip_forward
+
+iptables -t nat -A PREROUTING -p tcp --dport 8080 -j DNAT --to-destination 127.0.0.1:80
+iptables -t nat -A OUTPUT -p tcp --dport 8080 -j DNAT --to-destination 127.0.0.1:80
+iptables -t nat -A POSTROUTING -p tcp -d 127.0.0.1 --dport 80 -j MASQUERADE
+
+iptables -A INPUT -p tcp --dport 80 -j ACCEPT
+iptables -A INPUT -p tcp --dport 8080 -j ACCEPT
+
+echo "Правила применены"
+iptables -L -n -v --line-numbers
+```
+
